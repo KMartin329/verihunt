@@ -1,24 +1,36 @@
 # VeriHunt
 
-VeriHunt is an AI agent web app that checks job postings, recruiter emails/DMs, and rental listings for ghost jobs and scams using live infrastructure and public-data checks.
+VeriHunt is an autonomous AI agent that investigates job postings, recruiter emails/DMs, and rental listings to detect ghost jobs, impersonation scams, and fraudulent ads using live infrastructure and public-data verification tools.
 
-You can paste a URL, raw email/listing text, or a screenshot (`Ctrl/Cmd+V`), and the agent plans its checks, runs live tools in parallel, follows up on newly discovered leads, and streams the results as it works.
+## Problem
 
-## How the Agent Works
+Job seekers, students, and renters lose huge amounts of time—and often money or sensitive identity documents—to three growing, overlooked issues:
 
-Instead of sending a single prompt to an LLM, VeriHunt runs a multi-turn ReAct tool-calling loop (`src/lib/agent/orchestrator.ts`) powered by Gemini (`@google/genai`, defaulting to `gemini-3.5-flash-lite`) and streams progress over Server-Sent Events (SSE):
+- **Fake recruiter outreach & impersonation scams:** Scammers register lookalike domains (e.g., `company-talent-onboarding.com`), spoof well-known brands, push victims onto Telegram/WhatsApp, and run fake equipment-check or upfront-fee schemes.
+- **Ghost jobs:** Listings stay posted on third-party boards for months even when no active requisition exists on the company's official Applicant Tracking System (ATS).
+- **Fraudulent rental listings:** Below-market listings pair stolen photos or commercial/non-existent street addresses with free webmail accounts and urgent deposit demands.
 
-1. **Plan & Extract:** Classifies the input (`job_posting`, `recruiter_outreach`, or `rental_listing`), extracts entities (including via Gemini Vision for uploaded screenshots), and outlines its verification steps.
-2. **Parallel Tool Execution:** Calls multiple deterministic verification tools at once (`Promise.all`) and streams each result and latency back to the UI as it finishes.
-3. **Follow-Up Checks:** If Turn 1 uncovers another domain, redirect, or ATS link, the agent runs an additional turn to cross-check the new lead.
-4. **Structured Report & Follow-Up Analyzer:** Synthesizes a Zod-validated 0–100 trust score, evidence table with source links, ghost-job posting age check, red/green flags, questions to ask before sharing personal info, a draft verification message, and a follow-up reply checker.
+Standard AI chatbots cannot reliably detect these threats because they only read surface text—they cannot inspect live RDAP domain registration dates, DNS/MX/SPF/DMARC records, TLS certificates, official ATS job boards, or real-world map data.
+
+## Solution
+
+VeriHunt replaces guesswork with an **autonomous multi-turn investigation agent**. Users can paste a listing URL, raw email/message text, or a screenshot (`Ctrl/Cmd+V`), and VeriHunt:
+
+1. **Plans the investigation** based on the detected category (`job_posting`, `recruiter_outreach`, or `rental_listing`) and extracted entities (including via Gemini Vision for screenshots).
+2. **Runs live deterministic tools in parallel** (`Promise.all`)—checking domain age via RDAP, mail authentication & typosquatting via DNS, TLS certificates, live Greenhouse/Lever/Ashby job boards, company career pages, OpenStreetMap addresses, and web reputation.
+3. **Pivots autonomously on new leads** in follow-up turns if an earlier check uncovers a hidden redirect, external ATS board slug, or mismatched domain.
+4. **Streams every step live** to an interactive dashboard and produces a structured report with a 0–100 Trust Score, ghost-job ATS check, cited evidence table, verification questions, a copyable draft reply, and an interactive follow-up reply checker.
+
+## Implementation & Architecture
+
+VeriHunt is implemented as a stateless **Next.js 16** (App Router, TypeScript) application with a custom multi-turn ReAct orchestrator (`src/lib/agent/orchestrator.ts`) powered by `@google/genai` (defaulting to `gemini-3.5-flash-lite`) and Server-Sent Events (SSE) streaming.
 
 ```mermaid
 flowchart TD
-    UI["Web UI (URL / Text / Screenshot)"] -->|"POST /api/investigate (SSE)"| API["Next.js Route Handler"]
+    UI["Dashboard UI (URL / Text / Screenshot)"] -->|"POST /api/investigate (SSE)"| API["Next.js Route Handler (maxDuration=60)"]
     API --> Guard["SSRF Guard + Zod Validation + Rate Limiter"]
     Guard --> Loop["ReAct Agent Loop (src/lib/agent/orchestrator.ts)"]
-    Loop <-->|"Function Calling (Turns 1..5)"| Gemini["Gemini API (@google/genai)"]
+    Loop <-->|"Parallel Function Calling (Turns 1..5)"| Gemini["Gemini API (@google/genai)"]
     Loop --> Tools["Parallel Tool Executor"]
     Tools --> T1["fetch_webpage"]
     Tools --> T2["inspect_domain_rdap"]
@@ -28,32 +40,32 @@ flowchart TD
     Tools --> T6["probe_company_careers"]
     Tools --> T7["verify_physical_address"]
     Tools --> T8["search_web_reputation"]
-    Loop -->|"SSE Stream"| Results["Results + Agent Activity Log"]
-    Results --> FollowUp["POST /api/followup"]
+    Loop -->|"SSE Stream: plan / thought / tool_start / tool_result / verdict"| Results["Verdict Dashboard + Live Agent Activity Log"]
+    Results --> FollowUp["POST /api/followup (Interactive Reply Checker)"]
 ```
 
-## Live Verification Tools
+### Live Verification Tools (Zero Paid APIs)
 
-All 8 tools run server-side in Next.js without paid third-party APIs or external databases:
+All 8 tools execute server-side in Node.js with SSRF protection (`src/lib/security/ssrf.ts`), strict per-tool timeouts, and zero paid third-party API keys:
 
-| Tool | Source | Purpose |
+| Tool | Live Data Source | What It Verifies |
 | :--- | :--- | :--- |
-| `fetch_webpage` | SSRF-checked `fetch` + `cheerio` | Follows redirects, extracts emails, apply links, off-platform chat links (Telegram/WhatsApp/Google Forms), and ATS links |
-| `inspect_domain_rdap` | `rdap.org` | Checks domain registration status, exact registration date, domain age, and registrar |
-| `check_email_and_dns` | Node `dns.promises` | Checks MX, SPF, DMARC, A records, disposable/webmail providers, and brand impersonation / typosquatting |
-| `inspect_ssl_certificate` | Node `tls.connect` | Verifies TLS certificate validity, issuer, and age on port 443 |
-| `check_official_ats_boards` | Greenhouse, Lever & Ashby public APIs | Verifies if a claimed job exists on the company's official job board and checks posting age for ghost-job risk |
-| `probe_company_careers` | Live company `/`, `/careers`, `/jobs` | Confirms the company site is active and discovers linked ATS boards |
-| `verify_physical_address` | OpenStreetMap Nominatim | Confirms claimed office/rental addresses exist and checks building category |
-| `search_web_reputation` | Gemini Search grounding (+ HN/Wikipedia fallback) | Looks up scam reports, official domains, and company reputation |
+| `fetch_webpage` | SSRF-guarded `fetch` + `cheerio` | Traces redirects, extracts emails, apply links, off-platform chat/form links (Telegram/WhatsApp/Google Forms), and ATS links |
+| `inspect_domain_rdap` | `rdap.org` | Confirms whether a domain is registered, exact registration date, domain age in days, and registrar |
+| `check_email_and_dns` | Node `dns.promises` | Checks MX, SPF, DMARC, and A records, detects free/disposable email domains, and runs Levenshtein/brand-impersonation analysis |
+| `inspect_ssl_certificate` | Node `tls.connect` (port 443) | Verifies TLS certificate validity, issuer, expiry, and certificate age |
+| `check_official_ats_boards` | Greenhouse, Lever & Ashby public JSON APIs | Matches claimed roles against live official job boards and evaluates posting age for ghost-job risk |
+| `probe_company_careers` | Live company `/`, `/careers`, `/jobs` | Verifies the official company domain is live and discovers linked ATS boards |
+| `verify_physical_address` | OpenStreetMap Nominatim | Confirms claimed office or rental addresses exist and checks building category (`office` vs `residential` vs `post_office`) |
+| `search_web_reputation` | Gemini Search grounding (+ HN/Wikipedia fallback) | Searches for scam reports, official company domains, and reputation signals |
 
-## Tech Stack
+### Tech Stack
 
-- **Framework:** Next.js 16 (App Router, TypeScript), React 19, Tailwind CSS v4
-- **AI SDK:** `@google/genai`
-- **Parsing & Validation:** `cheerio`, `zod`
+- **Frontend & Backend:** Next.js 16 (App Router, TypeScript), React 19, Tailwind CSS v4
+- **Agent SDK:** `@google/genai`
+- **Parsing, Validation & Icons:** `cheerio`, `zod`, `lucide-react`
 - **Testing:** `vitest`, `tsx`
-- **Hosting:** Vercel (Hobby tier, stateless with browser `localStorage` case history)
+- **Deployment:** Vercel (Hobby tier; stateless server with browser `localStorage` case history and Markdown/JSON/PDF export)
 
 ## Local Setup
 
@@ -65,23 +77,23 @@ All 8 tools run server-side in Next.js without paid third-party APIs or external
 ```bash
 npm install
 cp .env.example .env.local
-# Add GEMINI_API_KEY in .env.local
+# Set GEMINI_API_KEY in .env.local
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) and try one of the built-in sample cases or paste your own listing.
+Open [http://localhost:3000](http://localhost:3000) and try any of the 3 built-in live sample cases or test your own URL, text, or screenshot.
 
-> **macOS Homebrew Node note:** If local HTTPS tool calls fail with `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`, start with `NODE_OPTIONS=--use-bundled-ca npm run dev`.
+> **macOS Homebrew Node note:** If local HTTPS tool calls report `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`, launch with `NODE_OPTIONS=--use-bundled-ca npm run dev`.
 
 ## Deploying to Vercel
 
-1. Import this repository in [vercel.com/new](https://vercel.com/new).
-2. Add Environment Variables:
-   - `GEMINI_API_KEY`: your Gemini API key
+1. Import this repository at [vercel.com/new](https://vercel.com/new).
+2. Configure Environment Variables:
+   - `GEMINI_API_KEY`: your Google AI Studio key
    - `GEMINI_MODEL` *(optional)*: `gemini-3.5-flash-lite`
-3. Deploy. No database setup is required.
+3. Deploy. No external database or extra service sign-ups are required.
 
-## Tests
+## Tests & Verification
 
 ```bash
 npm run typecheck

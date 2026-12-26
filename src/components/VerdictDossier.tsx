@@ -1,6 +1,21 @@
 "use client";
 
 import { useState } from "react";
+import {
+  AlertOctagon,
+  AlertTriangle,
+  Briefcase,
+  Check,
+  CheckCircle2,
+  Copy,
+  Download,
+  ExternalLink,
+  Info,
+  Printer,
+  ShieldAlert,
+  ShieldCheck,
+  XCircle,
+} from "lucide-react";
 import { formatDossierAsMarkdown } from "@/lib/agent/export";
 import type {
   InvestigationDossier,
@@ -15,12 +30,32 @@ interface VerdictDossierProps {
 
 const VERDICT_META: Record<
   VerdictLevel,
-  { label: string; tone: "ok" | "warn" | "bad" }
+  {
+    label: string;
+    tone: "ok" | "warn" | "bad";
+    icon: React.ComponentType<{ className?: string }>;
+  }
 > = {
-  VERIFIED_LEGIT: { label: "Looks legitimate", tone: "ok" },
-  LIKELY_GHOST_JOB: { label: "Likely ghost job", tone: "warn" },
-  SUSPICIOUS: { label: "Suspicious — verify before replying", tone: "warn" },
-  HIGH_RISK_SCAM: { label: "High-risk scam", tone: "bad" },
+  VERIFIED_LEGIT: {
+    label: "Looks legitimate",
+    tone: "ok",
+    icon: ShieldCheck,
+  },
+  LIKELY_GHOST_JOB: {
+    label: "Likely ghost job",
+    tone: "warn",
+    icon: Briefcase,
+  },
+  SUSPICIOUS: {
+    label: "Suspicious — verify first",
+    tone: "warn",
+    icon: ShieldAlert,
+  },
+  HIGH_RISK_SCAM: {
+    label: "High-risk scam",
+    tone: "bad",
+    icon: AlertOctagon,
+  },
 };
 
 function toneClasses(tone: "ok" | "warn" | "bad" | "info"): string {
@@ -41,7 +76,8 @@ export function VerdictDossier({ dossier, stats }: VerdictDossierProps) {
   const [copiedReply, setCopiedReply] = useState(false);
 
   const meta = VERDICT_META[dossier.verdict];
-  const barColor =
+  const VerdictIcon = meta.icon;
+  const accentColor =
     meta.tone === "ok"
       ? "var(--ok)"
       : meta.tone === "warn"
@@ -78,102 +114,117 @@ export function VerdictDossier({ dossier, stats }: VerdictDossierProps) {
 
   return (
     <article aria-label="Investigation Results" className="space-y-4">
-      {/* Main Verdict Summary Box */}
-      <div className="rounded-md border border-[var(--border)] bg-[var(--bg-card)] p-4 space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`rounded border px-2 py-0.5 text-xs font-semibold ${toneClasses(meta.tone)}`}
+      {/* Main Verdict Summary Card */}
+      <div
+        className="card overflow-hidden"
+        style={{ borderTopWidth: "4px", borderTopColor: accentColor }}
+      >
+        <div className="p-5 space-y-3.5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1.5 flex-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-xs font-semibold ${toneClasses(meta.tone)}`}
+                >
+                  <VerdictIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  {meta.label}
+                </span>
+                <span className="mono rounded border border-[var(--border)] bg-[var(--bg-muted)] px-2 py-0.5 text-[11px] text-[var(--text-sub)]">
+                  {dossier.listingCategory.replace("_", " ")}
+                </span>
+              </div>
+              <h2 className="text-lg font-bold tracking-tight text-[var(--text-main)]">
+                {dossier.headline}
+              </h2>
+            </div>
+
+            <div className="shrink-0 rounded-lg border border-[var(--border)] bg-[var(--bg-muted)]/60 px-3.5 py-2 text-right">
+              <div
+                className="mono text-2xl font-bold leading-none"
+                style={{ color: accentColor }}
               >
-                {meta.label}
-              </span>
-              <span className="mono text-xs text-[var(--text-muted)]">
-                {dossier.listingCategory.replace("_", " ")}
-              </span>
-            </div>
-            <h2 className="text-lg font-semibold text-[var(--text-main)]">
-              {dossier.headline}
-            </h2>
-          </div>
-
-          <div className="text-right">
-            <div
-              className="mono text-2xl font-bold leading-none"
-              style={{ color: barColor }}
-            >
-              {dossier.trustScore}
-              <span className="text-sm font-normal text-[var(--text-muted)]">
-                /100
-              </span>
-            </div>
-            <div className="mt-1 text-[11px] text-[var(--text-muted)]">
-              Trust score
+                {dossier.trustScore}
+                <span className="text-xs font-normal text-[var(--text-muted)]">
+                  /100
+                </span>
+              </div>
+              <div className="mt-1 text-[10px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
+                Trust score
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Plain progress bar */}
-        <div
-          className="h-2 w-full overflow-hidden rounded bg-[var(--bg-muted)]"
-          aria-hidden="true"
-        >
+          {/* Horizontal Score Meter */}
           <div
-            className="h-full"
-            style={{
-              width: `${Math.max(0, Math.min(100, dossier.trustScore))}%`,
-              backgroundColor: barColor,
-            }}
-          />
-        </div>
+            className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-muted)]"
+            aria-hidden="true"
+          >
+            <div
+              className="h-full rounded-full transition-all duration-500"
+              style={{
+                width: `${Math.max(4, Math.min(100, dossier.trustScore))}%`,
+                backgroundColor: accentColor,
+              }}
+            />
+          </div>
 
-        <p className="text-sm text-[var(--text-sub)]">{dossier.summary}</p>
+          <p className="text-sm leading-relaxed text-[var(--text-sub)]">
+            {dossier.summary}
+          </p>
 
-        {/* Export actions */}
-        <div className="no-print flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3 text-xs">
-          <span className="text-[var(--text-muted)]">
-            Subject:{" "}
-            <strong className="text-[var(--text-main)]">
-              {dossier.subjectName}
-            </strong>
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleCopyMarkdown}
-              className="rounded border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1 text-xs text-[var(--text-main)] hover:border-[var(--link)] cursor-pointer"
-            >
-              {copiedMd ? "Copied markdown" : "Copy markdown"}
-            </button>
-            <button
-              type="button"
-              onClick={handleDownloadJson}
-              className="rounded border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1 text-xs text-[var(--text-main)] hover:border-[var(--link)] cursor-pointer"
-            >
-              Download JSON
-            </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="rounded border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1 text-xs text-[var(--text-main)] hover:border-[var(--link)] cursor-pointer"
-            >
-              Print / PDF
-            </button>
+          {/* Export Toolbar */}
+          <div className="no-print flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3 text-xs">
+            <span className="text-[var(--text-muted)]">
+              Subject:{" "}
+              <strong className="text-[var(--text-main)]">
+                {dossier.subjectName}
+              </strong>
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleCopyMarkdown}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1 text-xs font-medium text-[var(--text-main)] hover:border-[var(--link)] cursor-pointer"
+              >
+                {copiedMd ? (
+                  <Check className="h-3.5 w-3.5 text-[var(--ok)]" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                <span>{copiedMd ? "Copied" : "Markdown"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadJson}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1 text-xs font-medium text-[var(--text-main)] hover:border-[var(--link)] cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>JSON</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1 text-xs font-medium text-[var(--text-main)] hover:border-[var(--link)] cursor-pointer"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                <span>Print / PDF</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Ghost Job Check */}
+      {/* Ghost-Job & Official ATS Banner */}
       {dossier.listingCategory !== "rental_listing" && (
-        <div className="rounded-md border border-[var(--border)] bg-[var(--bg-card)] p-4 text-sm space-y-1.5">
+        <div className="card p-4 space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-semibold text-[var(--text-main)]">
-              Ghost-job &amp; ATS check
+            <h3 className="text-sm font-semibold text-[var(--text-main)]">
+              Ghost-job &amp; official ATS check
             </h3>
-            <div className="mono flex flex-wrap gap-2 text-xs">
+            <div className="mono flex flex-wrap gap-2 text-[11px]">
               {dossier.ghostJobSignals.matchedOfficialAts !== null && (
                 <span
-                  className={`rounded border px-1.5 py-0.5 ${
+                  className={`rounded border px-2 py-0.5 font-semibold ${
                     dossier.ghostJobSignals.matchedOfficialAts
                       ? toneClasses("ok")
                       : toneClasses("bad")
@@ -181,35 +232,36 @@ export function VerdictDossier({ dossier, stats }: VerdictDossierProps) {
                 >
                   ATS:{" "}
                   {dossier.ghostJobSignals.matchedOfficialAts
-                    ? "found"
-                    : "not found"}
+                    ? "Matched"
+                    : "Not found"}
                 </span>
               )}
               {dossier.ghostJobSignals.postingAgeDays !== null && (
-                <span className="rounded border border-[var(--border)] bg-[var(--bg-muted)] px-1.5 py-0.5 text-[var(--text-sub)]">
-                  Age: {dossier.ghostJobSignals.postingAgeDays}d
+                <span className="rounded border border-[var(--border)] bg-[var(--bg-muted)] px-2 py-0.5 text-[var(--text-sub)]">
+                  Posting age: {dossier.ghostJobSignals.postingAgeDays}d
                 </span>
               )}
             </div>
           </div>
-          <p className="text-xs text-[var(--text-sub)]">
+          <p className="text-xs leading-relaxed text-[var(--text-sub)]">
             {dossier.ghostJobSignals.reason}
           </p>
         </div>
       )}
 
-      {/* Red Flags & Green Flags */}
+      {/* Red Flags vs Green Flags */}
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-md border border-[var(--bad-border)] bg-[var(--bg-card)] p-4">
-          <h3 className="text-sm font-semibold text-[var(--bad)]">
-            Red flags ({dossier.redFlags.length})
+        <div className="card p-4" style={{ borderLeftWidth: "3px", borderLeftColor: "var(--bad)" }}>
+          <h3 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--bad)]">
+            <XCircle className="h-4 w-4" aria-hidden="true" />
+            <span>Red flags ({dossier.redFlags.length})</span>
           </h3>
           {dossier.redFlags.length === 0 ? (
-            <p className="mt-1.5 text-xs text-[var(--text-muted)]">
-              None found.
+            <p className="mt-2 text-xs text-[var(--text-muted)]">
+              No major red flags observed.
             </p>
           ) : (
-            <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs text-[var(--text-main)]">
+            <ul className="mt-2.5 list-disc space-y-1.5 pl-4 text-xs leading-relaxed text-[var(--text-main)]">
               {dossier.redFlags.map((flag, idx) => (
                 <li key={idx}>{flag}</li>
               ))}
@@ -217,16 +269,17 @@ export function VerdictDossier({ dossier, stats }: VerdictDossierProps) {
           )}
         </div>
 
-        <div className="rounded-md border border-[var(--ok-border)] bg-[var(--bg-card)] p-4">
-          <h3 className="text-sm font-semibold text-[var(--ok)]">
-            Green flags ({dossier.greenFlags.length})
+        <div className="card p-4" style={{ borderLeftWidth: "3px", borderLeftColor: "var(--ok)" }}>
+          <h3 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--ok)]">
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            <span>Green flags ({dossier.greenFlags.length})</span>
           </h3>
           {dossier.greenFlags.length === 0 ? (
-            <p className="mt-1.5 text-xs text-[var(--text-muted)]">
-              None verified.
+            <p className="mt-2 text-xs text-[var(--text-muted)]">
+              No strong legitimacy signals verified.
             </p>
           ) : (
-            <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs text-[var(--text-main)]">
+            <ul className="mt-2.5 list-disc space-y-1.5 pl-4 text-xs leading-relaxed text-[var(--text-main)]">
               {dossier.greenFlags.map((flag, idx) => (
                 <li key={idx}>{flag}</li>
               ))}
@@ -235,9 +288,9 @@ export function VerdictDossier({ dossier, stats }: VerdictDossierProps) {
         </div>
       </div>
 
-      {/* Plain HTML Table for Evidence Checks */}
-      <div className="rounded-md border border-[var(--border)] bg-[var(--bg-card)] overflow-hidden">
-        <div className="border-b border-[var(--border)] bg-[var(--bg-muted)] px-4 py-2">
+      {/* Evidence Checks Table */}
+      <div className="card overflow-hidden">
+        <div className="border-b border-[var(--border)] bg-[var(--bg-muted)]/70 px-4 py-2.5">
           <h3 className="text-sm font-semibold text-[var(--text-main)]">
             Evidence checks ({dossier.evidenceChecks.length})
           </h3>
@@ -245,11 +298,11 @@ export function VerdictDossier({ dossier, stats }: VerdictDossierProps) {
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-[var(--border)] bg-[var(--bg-muted)]/60 text-[var(--text-sub)]">
-                <th className="px-3 py-2 font-medium">Status</th>
-                <th className="px-3 py-2 font-medium">Check</th>
-                <th className="px-3 py-2 font-medium">What was found</th>
-                <th className="px-3 py-2 font-medium">Tool</th>
+              <tr className="border-b border-[var(--border)] bg-[var(--bg-muted)]/40 text-[var(--text-sub)]">
+                <th className="px-3.5 py-2 font-semibold">Status</th>
+                <th className="px-3.5 py-2 font-semibold">Claim checked</th>
+                <th className="px-3.5 py-2 font-semibold">Observed evidence</th>
+                <th className="px-3.5 py-2 font-semibold">Tool</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
@@ -262,33 +315,46 @@ export function VerdictDossier({ dossier, stats }: VerdictDossierProps) {
                       : check.status === "warn"
                         ? "warn"
                         : "info";
+                const Icon =
+                  check.status === "pass"
+                    ? CheckCircle2
+                    : check.status === "fail"
+                      ? XCircle
+                      : check.status === "warn"
+                        ? AlertTriangle
+                        : Info;
 
                 return (
-                  <tr key={check.id} className="align-top">
-                    <td className="px-3 py-2.5 whitespace-nowrap">
+                  <tr
+                    key={check.id}
+                    className="align-top transition-colors hover:bg-[var(--bg-muted)]/40"
+                  >
+                    <td className="px-3.5 py-2.5 whitespace-nowrap">
                       <span
-                        className={`mono rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${toneClasses(tone)}`}
+                        className={`mono inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${toneClasses(tone)}`}
                       >
+                        <Icon className="h-3 w-3" aria-hidden="true" />
                         {check.status}
                       </span>
                     </td>
-                    <td className="px-3 py-2.5 font-medium text-[var(--text-main)]">
+                    <td className="px-3.5 py-2.5 font-medium text-[var(--text-main)]">
                       {check.claim}
                     </td>
-                    <td className="px-3 py-2.5 text-[var(--text-sub)]">
-                      <p>{check.observation}</p>
+                    <td className="px-3.5 py-2.5 text-[var(--text-sub)]">
+                      <p className="leading-snug">{check.observation}</p>
                       {check.sourceUrl && (
                         <a
                           href={check.sourceUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="mono mt-1 inline-block text-[11px] text-[var(--link)] underline"
+                          className="mono mt-1 inline-flex items-center gap-1 text-[11px] text-[var(--link)] hover:underline"
                         >
-                          Open source
+                          <span>Open source</span>
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
                         </a>
                       )}
                     </td>
-                    <td className="mono px-3 py-2.5 text-[11px] text-[var(--text-muted)] whitespace-nowrap">
+                    <td className="mono px-3.5 py-2.5 text-[11px] text-[var(--text-muted)] whitespace-nowrap">
                       {check.toolUsed}
                     </td>
                   </tr>
@@ -299,18 +365,24 @@ export function VerdictDossier({ dossier, stats }: VerdictDossierProps) {
         </div>
       </div>
 
-      {/* Questions & Suggested Reply */}
-      <div className="rounded-md border border-[var(--border)] bg-[var(--bg-card)] p-4 space-y-4">
+      {/* Verification Questions + Draft Reply */}
+      <div className="card p-4 sm:p-5 space-y-4">
         <div>
           <h3 className="text-sm font-semibold text-[var(--text-main)]">
             Questions to ask before sharing personal info
           </h3>
-          <ol className="mt-2 list-decimal space-y-2 pl-4 text-xs">
+          <ol className="mt-2.5 space-y-2">
             {dossier.verificationQuestions.map((item, idx) => (
-              <li key={idx} className="text-[var(--text-main)]">
-                <span className="font-medium">“{item.question}”</span>
-                <p className="mt-0.5 text-[var(--text-sub)]">
-                  Why: {item.whyItWorks}
+              <li
+                key={idx}
+                className="rounded-lg border border-[var(--border)] bg-[var(--bg-muted)]/50 p-3 text-xs"
+              >
+                <p className="font-semibold text-[var(--text-main)]">
+                  {idx + 1}. “{item.question}”
+                </p>
+                <p className="mt-1 text-[var(--text-sub)]">
+                  <strong className="text-[var(--text-main)]">Why:</strong>{" "}
+                  {item.whyItWorks}
                 </p>
               </li>
             ))}
@@ -318,7 +390,7 @@ export function VerdictDossier({ dossier, stats }: VerdictDossierProps) {
         </div>
 
         {dossier.draftReply && (
-          <div className="border-t border-[var(--border)] pt-3 space-y-1.5">
+          <div className="border-t border-[var(--border)] pt-4 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <h4 className="text-sm font-semibold text-[var(--text-main)]">
                 Draft verification message
@@ -326,36 +398,41 @@ export function VerdictDossier({ dossier, stats }: VerdictDossierProps) {
               <button
                 type="button"
                 onClick={handleCopyReply}
-                className="no-print rounded border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1 text-xs text-[var(--text-main)] hover:border-[var(--link)] cursor-pointer"
+                className="no-print inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-muted)] px-2.5 py-1 text-xs font-medium text-[var(--text-main)] hover:border-[var(--link)] cursor-pointer"
               >
-                {copiedReply ? "Copied" : "Copy"}
+                {copiedReply ? (
+                  <Check className="h-3.5 w-3.5 text-[var(--ok)]" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                <span>{copiedReply ? "Copied" : "Copy"}</span>
               </button>
             </div>
-            <pre className="whitespace-pre-wrap rounded border border-[var(--border)] bg-[var(--bg-muted)] p-3 font-sans text-xs text-[var(--text-main)]">
+            <pre className="whitespace-pre-wrap rounded-lg border border-[var(--border)] bg-[var(--bg-muted)]/60 p-3.5 font-sans text-xs leading-relaxed text-[var(--text-main)]">
               {dossier.draftReply}
             </pre>
           </div>
         )}
 
         {dossier.officialLinks.length > 0 && (
-          <div className="border-t border-[var(--border)] pt-3">
+          <div className="border-t border-[var(--border)] pt-3.5">
             <h4 className="text-xs font-semibold text-[var(--text-sub)]">
-              Reference links
+              Verified reference links
             </h4>
-            <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+            <div className="mt-2 flex flex-wrap gap-2">
               {dossier.officialLinks.map((link, idx) => (
-                <li key={`${link.url}-${idx}`}>
-                  <a
-                    href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[var(--link)] underline"
-                  >
-                    {link.label}
-                  </a>
-                </li>
+                <a
+                  key={`${link.url}-${idx}`}
+                  href={link.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg-muted)]/50 px-2.5 py-1 text-xs font-medium text-[var(--link)] hover:border-[var(--link)]"
+                >
+                  <span>{link.label}</span>
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                </a>
               ))}
-            </ul>
+            </div>
           </div>
         )}
       </div>
