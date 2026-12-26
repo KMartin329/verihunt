@@ -23,7 +23,7 @@ VeriHunt replaces guesswork with an **autonomous multi-turn investigation agent*
 
 ## Implementation & Architecture
 
-VeriHunt is implemented as a stateless **Next.js 16** (App Router, TypeScript) application with a custom multi-turn ReAct orchestrator (`src/lib/agent/orchestrator.ts`) powered by `@google/genai` (defaulting to `gemini-3.5-flash-lite`) and Server-Sent Events (SSE) streaming.
+VeriHunt is implemented as a stateless **Next.js 16** (App Router, TypeScript) application with a custom multi-turn ReAct orchestrator (`src/lib/agent/orchestrator.ts`) powered by `@google/genai` (defaulting to `gemini-3.5-flash` with automatic multi-model fallback to `gemini-4-helium`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, and `gemini-3.6-flash` on quota/load errors) and Server-Sent Events (SSE) streaming.
 
 ```mermaid
 flowchart TD
@@ -90,7 +90,7 @@ Open [http://localhost:3000](http://localhost:3000) and try any of the 3 built-i
 1. Import this repository at [vercel.com/new](https://vercel.com/new).
 2. Configure Environment Variables:
    - `GEMINI_API_KEY`: your Google AI Studio key
-   - `GEMINI_MODEL` *(optional)*: `gemini-3.5-flash-lite`
+   - `GEMINI_MODEL` *(optional)*: `gemini-3.5-flash` *(automatically falls back across `gemini-4-helium` → `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemini-3.6-flash`)*
 3. Deploy. No external database or extra service sign-ups are required.
 
 ## Tests & Verification

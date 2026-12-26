@@ -15,6 +15,7 @@ import {
   type ToolName,
 } from "@/lib/types/investigation";
 import { TOOL_DECLARATIONS, executeTool } from "@/lib/tools/registry";
+import { buildModelChain, runWithModelFallback } from "./models";
 import { INVESTIGATOR_SYSTEM_PROMPT, SYNTHESIS_PROMPT } from "./prompts";
 
 const MAX_TURNS = 5;
@@ -172,25 +173,6 @@ function stripJsonFences(raw: string): string {
   return fenced ? fenced[1].trim() : trimmed;
 }
 
-async function generateWithRetry<T>(
-  fn: () => Promise<T>,
-  signal?: AbortSignal
-): Promise<T> {
-  try {
-    return await fn();
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    const msg = err instanceof Error ? err.message : String(err);
-    const isTransient = /429|RESOURCE_EXHAUSTED|503|UNAVAILABLE|overloaded/i.test(
-      msg
-    );
-    if (!isTransient) throw err;
-    await new Promise((r) => setTimeout(r, 2200));
-    if (signal?.aborted) throw err;
-    return await fn();
-  }
-}
-
 function buildInitialUserParts(input: InvestigationInput): Part[] {
   const hintLine =
     input.contextHint !== "auto"
@@ -260,7 +242,8 @@ function normalizeDossier(raw: unknown): InvestigationDossier {
 
 export interface RunAgentOptions {
   apiKey: string;
-  model: string;
+  model?: string;
+  fallbackModels?: string[];
   input: InvestigationInput;
   emit: (event: AgentStreamEvent) => void;
   signal?: AbortSignal;
@@ -269,9 +252,14 @@ export interface RunAgentOptions {
 export async function runInvestigationAgent(
   opts: RunAgentOptions
 ): Promise<InvestigationDossier> {
-  const { apiKey, model, input, emit, signal } = opts;
+  const { apiKey, model, fallbackModels, input, emit, signal } = opts;
   const ai = new GoogleGenAI({ apiKey });
   const startedAt = Date.now();
+  let activeModelChain =
+    fallbackModels && fallbackModels.length > 0
+      ? buildModelChain(model, fallbackModels.join(","))
+      : buildModelChain(model);
+  let activeModel = activeModelChain[0];
 
   const contents: Content[] = [
     {
@@ -289,8 +277,8 @@ export async function runInvestigationAgent(
     type: "status",
     message:
       input.mode === "image"
-        ? "Inspecting screenshot with Gemini Vision and building investigation plan..."
-        : "Analyzing submission and planning forensic checks...",
+        ? `Inspecting screenshot with ${activeModel} and building investigation plan...`
+        : `Analyzing submission with ${activeModel} and planning live checks...`,
     turn: 1,
     elapsedMs: 0,
   });
@@ -311,10 +299,11 @@ export async function runInvestigationAgent(
 
     turns = turn;
 
-    const response = await generateWithRetry(
-      () =>
+    const turnResult = await runWithModelFallback(
+      activeModelChain,
+      (candidateModel) =>
         ai.models.generateContent({
-          model,
+          model: candidateModel,
           contents,
           config: {
             systemInstruction: INVESTIGATOR_SYSTEM_PROMPT,
@@ -322,8 +311,23 @@ export async function runInvestigationAgent(
             temperature: 0.2,
           },
         }),
-      signal
+      {
+        signal,
+        perModelTimeoutMs: 20_000,
+        onFallback: (failedModel, nextModel) => {
+          emit({
+            type: "status",
+            message: `${failedModel} busy/quota-limited — switching automatically to ${nextModel}...`,
+            turn,
+            elapsedMs: Date.now() - startedAt,
+          });
+        },
+      }
     );
+
+    const response = turnResult.value;
+    activeModel = turnResult.modelUsed;
+    activeModelChain = turnResult.remainingModels;
 
     const candidateContent = response.candidates?.[0]?.content;
     if (candidateContent) {
@@ -414,7 +418,7 @@ export async function runInvestigationAgent(
         const { result, durationMs } = await executeTool(
           entry.rawName,
           entry.args,
-          { ai, model }
+          { ai, model: activeModel }
         );
 
         emit({
@@ -457,10 +461,11 @@ export async function runInvestigationAgent(
     parts: [{ text: SYNTHESIS_PROMPT }],
   });
 
-  const finalRes = await generateWithRetry(
-    () =>
+  const finalTurn = await runWithModelFallback(
+    activeModelChain,
+    (candidateModel) =>
       ai.models.generateContent({
-        model,
+        model: candidateModel,
         contents,
         config: {
           systemInstruction: INVESTIGATOR_SYSTEM_PROMPT,
@@ -469,10 +474,22 @@ export async function runInvestigationAgent(
           temperature: 0.1,
         },
       }),
-    signal
+    {
+      signal,
+      perModelTimeoutMs: 20_000,
+      onFallback: (failedModel, nextModel) => {
+        emit({
+          type: "status",
+          message: `${failedModel} unavailable during synthesis — falling back to ${nextModel}...`,
+          turn: turns + 1,
+          elapsedMs: Date.now() - startedAt,
+        });
+      },
+    }
   );
 
-  const rawJsonText = stripJsonFences(finalRes.text ?? "");
+  activeModel = finalTurn.modelUsed;
+  const rawJsonText = stripJsonFences(finalTurn.value.text ?? "");
   if (!rawJsonText) {
     throw new Error("Gemini returned an empty final dossier response.");
   }
@@ -496,7 +513,7 @@ export async function runInvestigationAgent(
       toolCallsCount,
       followUpPivots,
       elapsedMs: Date.now() - startedAt,
-      model,
+      model: activeModel,
     },
   });
 

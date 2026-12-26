@@ -69,7 +69,10 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
+  const model = process.env.GEMINI_MODEL?.trim() || undefined;
+  const fallbackModels = process.env.GEMINI_FALLBACK_MODELS?.split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream({
@@ -90,6 +93,7 @@ export async function POST(req: NextRequest) {
         await runInvestigationAgent({
           apiKey,
           model,
+          fallbackModels,
           input: parsed.data,
           emit: send,
           signal: req.signal,

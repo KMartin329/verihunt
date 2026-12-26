@@ -1,5 +1,6 @@
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import { NextRequest } from "next/server";
+import { buildModelChain, runWithModelFallback } from "@/lib/agent/models";
 import { FOLLOWUP_SYSTEM_PROMPT } from "@/lib/agent/prompts";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import {
@@ -71,31 +72,28 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
+  const modelChain = buildModelChain(
+    process.env.GEMINI_MODEL,
+    process.env.GEMINI_FALLBACK_MODELS
+  );
 
   try {
     const ai = new GoogleGenAI({ apiKey });
-    const callModel = () =>
-      ai.models.generateContent({
-        model,
-        contents: `EXISTING FORENSIC DOSSIER:\n${JSON.stringify(parsed.data.dossier, null, 2)}\n\nNEW USER QUESTION OR RECRUITER/LANDLORD REPLY:\n${parsed.data.userMessage}`,
-        config: {
-          systemInstruction: FOLLOWUP_SYSTEM_PROMPT,
-          responseMimeType: "application/json",
-          responseSchema: FOLLOWUP_SCHEMA,
-          temperature: 0.2,
-        },
-      });
-
-    let response;
-    try {
-      response = await callModel();
-    } catch (firstErr) {
-      const m = firstErr instanceof Error ? firstErr.message : String(firstErr);
-      if (!/429|RESOURCE_EXHAUSTED|503|UNAVAILABLE/i.test(m)) throw firstErr;
-      await new Promise((r) => setTimeout(r, 2200));
-      response = await callModel();
-    }
+    const { value: response } = await runWithModelFallback(
+      modelChain,
+      (candidateModel) =>
+        ai.models.generateContent({
+          model: candidateModel,
+          contents: `EXISTING FORENSIC DOSSIER:\n${JSON.stringify(parsed.data.dossier, null, 2)}\n\nNEW USER QUESTION OR RECRUITER/LANDLORD REPLY:\n${parsed.data.userMessage}`,
+          config: {
+            systemInstruction: FOLLOWUP_SYSTEM_PROMPT,
+            responseMimeType: "application/json",
+            responseSchema: FOLLOWUP_SCHEMA,
+            temperature: 0.2,
+          },
+        }),
+      { perModelTimeoutMs: 18_000 }
+    );
 
     const rawText = (response.text ?? "").trim();
     const cleaned = rawText
