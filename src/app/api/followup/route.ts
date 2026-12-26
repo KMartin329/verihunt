@@ -75,22 +75,37 @@ export async function POST(req: NextRequest) {
 
   try {
     const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model,
-      contents: `EXISTING FORENSIC DOSSIER:\n${JSON.stringify(parsed.data.dossier, null, 2)}\n\nNEW USER QUESTION OR RECRUITER/LANDLORD REPLY:\n${parsed.data.userMessage}`,
-      config: {
-        systemInstruction: FOLLOWUP_SYSTEM_PROMPT,
-        responseMimeType: "application/json",
-        responseSchema: FOLLOWUP_SCHEMA,
-        temperature: 0.2,
-      },
-    });
+    const callModel = () =>
+      ai.models.generateContent({
+        model,
+        contents: `EXISTING FORENSIC DOSSIER:\n${JSON.stringify(parsed.data.dossier, null, 2)}\n\nNEW USER QUESTION OR RECRUITER/LANDLORD REPLY:\n${parsed.data.userMessage}`,
+        config: {
+          systemInstruction: FOLLOWUP_SYSTEM_PROMPT,
+          responseMimeType: "application/json",
+          responseSchema: FOLLOWUP_SCHEMA,
+          temperature: 0.2,
+        },
+      });
+
+    let response;
+    try {
+      response = await callModel();
+    } catch (firstErr) {
+      const m = firstErr instanceof Error ? firstErr.message : String(firstErr);
+      if (!/429|RESOURCE_EXHAUSTED|503|UNAVAILABLE/i.test(m)) throw firstErr;
+      await new Promise((r) => setTimeout(r, 2200));
+      response = await callModel();
+    }
 
     const rawText = (response.text ?? "").trim();
     const cleaned = rawText
       .replace(/^```(?:json)?\s*/i, "")
       .replace(/\s*```$/i, "");
-    const validated = FollowUpResponseSchema.parse(JSON.parse(cleaned));
+    const rawObj = JSON.parse(cleaned) as Record<string, unknown>;
+    if (typeof rawObj.scoreDelta === "number") {
+      rawObj.scoreDelta = Math.max(-50, Math.min(30, Math.round(rawObj.scoreDelta)));
+    }
+    const validated = FollowUpResponseSchema.parse(rawObj);
 
     return Response.json(validated);
   } catch (err) {
