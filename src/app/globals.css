@@ -1,0 +1,119 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+
+  --bg-page: #f6f7f9;
+  --bg-card: #ffffff;
+  --bg-muted: #f1f3f5;
+  --border: #d8dee6;
+  --border-dark: #b8c2cf;
+
+  --text-main: #181c20;
+  --text-sub: #4b5563;
+  --text-muted: #6b7280;
+
+  --link: #1d4ed8;
+  --link-hover: #1e40af;
+  --btn-bg: #1d4ed8;
+  --btn-text: #ffffff;
+
+  --ok: #166534;
+  --ok-bg: #dcfce7;
+  --ok-border: #86efac;
+
+  --warn: #92400e;
+  --warn-bg: #fef3c7;
+  --warn-border: #fcd34d;
+
+  --bad: #991b1b;
+  --bad-bg: #fee2e2;
+  --bad-border: #fca5a5;
+
+  --info: #1e40af;
+  --info-bg: #dbeafe;
+  --info-border: #93c5fd;
+
+  accent-color: var(--link);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-page: #141619;
+  --bg-card: #1c1f24;
+  --bg-muted: #242830;
+  --border: #323842;
+  --border-dark: #454d59;
+
+  --text-main: #eceff4;
+  --text-sub: #b4bcc8;
+  --text-muted: #8a94a6;
+
+  --link: #60a5fa;
+  --link-hover: #93c5fd;
+  --btn-bg: #2563eb;
+  --btn-text: #ffffff;
+
+  --ok: #86efac;
+  --ok-bg: #143321;
+  --ok-border: #1f5133;
+
+  --warn: #fcd34d;
+  --warn-bg: #362811;
+  --warn-border: #5c4318;
+
+  --bad: #fca5a5;
+  --bad-bg: #3b1719;
+  --bad-border: #662528;
+
+  --info: #93c5fd;
+  --info-bg: #172742;
+  --info-border: #253f69;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
+    Arial, sans-serif;
+  background-color: var(--bg-page);
+  color: var(--text-main);
+  margin: 0;
+  min-height: 100dvh;
+  line-height: 1.5;
+}
+
+code,
+pre,
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+[role="tab"] {
+  position: relative;
+}
+
+[role="tab"][aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  border-block-end: 2px solid var(--link);
+}
+
+details.raw-details > summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+dialog.simple-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
