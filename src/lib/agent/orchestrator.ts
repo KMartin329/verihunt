@@ -313,7 +313,7 @@ export async function runInvestigationAgent(
         }),
       {
         signal,
-        perModelTimeoutMs: 20_000,
+        perModelTimeoutMs: 12_000,
         onFallback: (failedModel, nextModel) => {
           emit({
             type: "status",
@@ -476,7 +476,7 @@ export async function runInvestigationAgent(
       }),
     {
       signal,
-      perModelTimeoutMs: 20_000,
+      perModelTimeoutMs: 12_000,
       onFallback: (failedModel, nextModel) => {
         emit({
           type: "status",

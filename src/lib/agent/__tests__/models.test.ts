@@ -16,7 +16,8 @@ describe("model fallback chain", () => {
     expect(chain[1]).toBe("gemini-4-helium");
     expect(chain[2]).toBe("gemini-3.5-flash");
     expect(new Set(chain).size).toBe(chain.length);
-    expect(DEFAULT_MODEL_CHAIN[0]).toBe("gemini-3.5-flash");
+    expect(DEFAULT_MODEL_CHAIN[0]).toBe("gemini-3.5-flash-lite");
+    expect(DEFAULT_MODEL_CHAIN[1]).toBe("gemini-3.5-flash");
   });
 
   it("identifies fallbackable errors vs auth errors", () => {

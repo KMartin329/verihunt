@@ -92,7 +92,7 @@ export async function POST(req: NextRequest) {
             temperature: 0.2,
           },
         }),
-      { perModelTimeoutMs: 18_000 }
+      { perModelTimeoutMs: 8_000 }
     );
 
     const rawText = (response.text ?? "").trim();
